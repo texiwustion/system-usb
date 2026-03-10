@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import plistlib
+from subprocess import CompletedProcess
+
+from system_usb.disk import DiskInfo, VolumeInfo, load_disks
+
+
+def _completed(stdout: bytes) -> CompletedProcess[str]:
+    return CompletedProcess(args=["diskutil"], returncode=0, stdout=stdout.decode("utf-8"), stderr="")
+
+
+def _disk_list_plist() -> bytes:
+    payload = {
+        "AllDisksAndPartitions": [
+            {
+                "DeviceIdentifier": "disk0",
+                "Size": 500_000_000_000,
+                "Partitions": [],
+            },
+            {
+                "DeviceIdentifier": "disk2",
+                "Size": 16_000_000_000,
+                "Partitions": [
+                    {
+                        "DeviceIdentifier": "disk2s1",
+                        "VolumeName": "CCCOMA_X64FRE_EN-US_DV9",
+                    },
+                    {
+                        "DeviceIdentifier": "disk2s2",
+                        "VolumeName": "EFI",
+                    },
+                ],
+            },
+        ]
+    }
+    return plistlib.dumps(payload)
+
+
+def _info_plists() -> dict[str, bytes]:
+    return {
+        "disk0": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk0",
+                "MediaName": "Internal SSD",
+                "DeviceNode": "/dev/disk0",
+                "Size": 500_000_000_000,
+                "Internal": True,
+                "RemovableMedia": False,
+            }
+        ),
+        "disk2": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk2",
+                "MediaName": "USB Flash Disk",
+                "DeviceNode": "/dev/disk2",
+                "Size": 16_000_000_000,
+                "Internal": False,
+                "RemovableMedia": True,
+            }
+        ),
+        "disk2s1": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk2s1",
+                "VolumeName": "CCCOMA_X64FRE_EN-US_DV9",
+                "MountPoint": "/Volumes/CCCOMA_X64FRE_EN-US_DV9",
+                "FilesystemName": "MS-DOS FAT32",
+                "Content": "Microsoft Basic Data",
+                "TotalSize": 15_000_000_000,
+            }
+        ),
+        "disk2s2": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk2s2",
+                "VolumeName": "EFI",
+                "MountPoint": "/Volumes/EFI",
+                "FilesystemName": "MS-DOS FAT32",
+                "Content": "EFI",
+                "TotalSize": 209_700_000,
+            }
+        ),
+    }
+
+
+def _fake_run_cmd_factory() -> callable:
+    info_plists = _info_plists()
+
+    def _fake_run_cmd(cmd: list[str], *, check: bool = True, capture: bool = True) -> CompletedProcess[str]:
+        assert check is True
+        assert capture is True
+        if cmd == ["diskutil", "list", "-plist"]:
+            return _completed(_disk_list_plist())
+        if cmd[:3] == ["diskutil", "info", "-plist"]:
+            return _completed(info_plists[cmd[3]])
+        raise AssertionError(f"Unexpected command: {cmd}")
+
+    return _fake_run_cmd
+
+
+def test_load_disks_defaults_to_external_only(monkeypatch) -> None:
+    monkeypatch.setattr("system_usb.disk.run_cmd", _fake_run_cmd_factory())
+
+    disks = load_disks()
+
+    assert disks == (
+        DiskInfo(
+            identifier="disk2",
+            name="USB Flash Disk",
+            device_node="/dev/disk2",
+            size_bytes=16_000_000_000,
+            is_external=True,
+            is_removable=True,
+            content_hint="unknown",
+            volumes=(
+                VolumeInfo(
+                    identifier="disk2s1",
+                    name="CCCOMA_X64FRE_EN-US_DV9",
+                    mount_point="/Volumes/CCCOMA_X64FRE_EN-US_DV9",
+                    file_system="MS-DOS FAT32",
+                    volume_kind="Microsoft Basic Data",
+                    size_bytes=15_000_000_000,
+                ),
+                VolumeInfo(
+                    identifier="disk2s2",
+                    name="EFI",
+                    mount_point="/Volumes/EFI",
+                    file_system="MS-DOS FAT32",
+                    volume_kind="EFI",
+                    size_bytes=209_700_000,
+                ),
+            ),
+        ),
+    )
+
+
+def test_load_disks_can_include_internal_devices(monkeypatch) -> None:
+    monkeypatch.setattr("system_usb.disk.run_cmd", _fake_run_cmd_factory())
+
+    disks = load_disks(include_all=True)
+
+    assert tuple(disk.identifier for disk in disks) == ("disk0", "disk2")
+
+
+def test_load_disks_can_select_single_disk(monkeypatch) -> None:
+    monkeypatch.setattr("system_usb.disk.run_cmd", _fake_run_cmd_factory())
+
+    disks = load_disks(disk_identifier="disk2")
+
+    assert tuple(disk.identifier for disk in disks) == ("disk2",)

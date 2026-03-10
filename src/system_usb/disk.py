@@ -1,0 +1,97 @@
+"""macOS disk inspection helpers."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import plistlib
+
+from system_usb.utils import run_cmd
+
+
+@dataclass(frozen=True)
+class VolumeInfo:
+    """Metadata for a single disk volume."""
+
+    identifier: str
+    name: str
+    mount_point: str | None
+    file_system: str | None
+    volume_kind: str | None
+    size_bytes: int
+
+
+@dataclass(frozen=True)
+class DiskInfo:
+    """Metadata for a single disk and its volumes."""
+
+    identifier: str
+    name: str
+    device_node: str
+    size_bytes: int
+    is_external: bool
+    is_removable: bool
+    content_hint: str
+    volumes: tuple[VolumeInfo, ...]
+
+
+def load_disks(
+    *,
+    include_all: bool = False,
+    disk_identifier: str | None = None,
+) -> tuple[DiskInfo, ...]:
+    """Load disk metadata from `diskutil` in read-only mode."""
+    disk_list = _load_plist(["diskutil", "list", "-plist"])
+    disks = tuple(_build_disk_info(entry) for entry in disk_list.get("AllDisksAndPartitions", []))
+
+    if disk_identifier is not None:
+        disks = tuple(disk for disk in disks if disk.identifier == disk_identifier)
+        return disks
+
+    if include_all:
+        return disks
+
+    return tuple(disk for disk in disks if disk.is_external)
+
+
+def _build_disk_info(entry: dict[str, object]) -> DiskInfo:
+    disk_identifier = str(entry["DeviceIdentifier"])
+    disk_info = _load_plist(["diskutil", "info", "-plist", disk_identifier])
+    partitions = entry.get("Partitions", [])
+    volumes = tuple(_build_volume_info(partition) for partition in partitions)
+    is_external = not bool(disk_info.get("Internal", True))
+
+    return DiskInfo(
+        identifier=disk_identifier,
+        name=str(disk_info.get("MediaName", disk_identifier)),
+        device_node=str(disk_info.get("DeviceNode", f"/dev/{disk_identifier}")),
+        size_bytes=int(disk_info.get("Size", entry.get("Size", 0))),
+        is_external=is_external,
+        is_removable=bool(disk_info.get("RemovableMedia", False)),
+        content_hint="unknown",
+        volumes=volumes,
+    )
+
+
+def _build_volume_info(entry: dict[str, object]) -> VolumeInfo:
+    volume_identifier = str(entry["DeviceIdentifier"])
+    volume_info = _load_plist(["diskutil", "info", "-plist", volume_identifier])
+
+    return VolumeInfo(
+        identifier=volume_identifier,
+        name=str(volume_info.get("VolumeName", volume_identifier)),
+        mount_point=_optional_string(volume_info.get("MountPoint")),
+        file_system=_optional_string(volume_info.get("FilesystemName")),
+        volume_kind=_optional_string(volume_info.get("Content")),
+        size_bytes=int(volume_info.get("TotalSize", 0)),
+    )
+
+
+def _load_plist(cmd: list[str]) -> dict[str, object]:
+    result = run_cmd(cmd)
+    return plistlib.loads(result.stdout.encode("utf-8"))
+
+
+def _optional_string(value: object) -> str | None:
+    if value in (None, ""):
+        return None
+    return str(value)
