@@ -23,7 +23,7 @@ dev = [
 ]
 
 [project.scripts]
-system-usb = "system_usb.cli:main"
+susb = "system_usb.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

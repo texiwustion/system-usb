@@ -3,6 +3,7 @@
     "allow": [
       "Read",
       "Edit",
+      "Bash(uv:*)",
       "Bash(python3:*)",
       "Bash(pip3:*)",
       "Bash(pip:*)",

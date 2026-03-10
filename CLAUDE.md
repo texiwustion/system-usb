@@ -6,8 +6,9 @@ macOS 上的跨平台系统安装盘制作工具。在 Mac 上自由地将 ISO/D
 
 - **Language**: Python 3.10+
 - **Framework**: CLI (click)
-- **Package Manager**: pip / pyproject.toml
-- **Test Framework**: pytest
+- **Package Manager**: uv + pyproject.toml
+- **Test Framework**: pytest (via `uv run pytest`)
+- **Virtual Env**: `.venv/` managed by uv
 
 ## Critical Rules
 
@@ -139,13 +140,29 @@ class PlatformWriter(ABC):
 ## Running Tests
 
 ```bash
-pytest --cov=src/system_usb --cov-report=term-missing
+# ALWAYS use uv run — bare pytest/python will fail (not in PATH outside venv)
+uv run pytest --cov=src/system_usb --cov-report=term-missing
 ```
+
+> **CRITICAL**: Never run bare `pytest`, `python`, or `python -m pytest`.
+> Always prefix with `uv run` which auto-activates the .venv.
 
 ## Building
 
 ```bash
-pip install -e ".[dev]"
+# Install all deps (project + dev) into .venv
+uv pip install -e ".[dev]"
+
+# Or sync from lockfile
+uv sync
+```
+
+## Running CLI
+
+```bash
+uv run susb inspect
+uv run susb write <iso> --disk <diskN>
+uv run susb erase --disk <diskN> --format exfat --name USB
 ```
 
 ## Platform-Specific Notes

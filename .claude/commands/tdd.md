@@ -23,17 +23,31 @@ Use `/tdd` when:
 - Refactoring existing code
 - Building critical business logic
 
+## CRITICAL: Python/uv Projects
+
+In this project, **ALL** test and Python commands MUST use `uv run`:
+
+```bash
+# Correct
+uv run pytest tests/test_disk.py -v
+uv run pytest --cov=src/system_usb --cov-report=term-missing
+
+# WRONG -- will fail with "command not found"
+pytest tests/test_disk.py
+python -m pytest
+```
+
 ## How It Works
 
 The tdd-guide agent will:
 
 1. **Define interfaces** for inputs/outputs
 2. **Write tests that will FAIL** (because code doesn't exist yet)
-3. **Run tests** and verify they fail for the right reason
+3. **Run tests** with `uv run pytest` and verify they fail for the right reason
 4. **Write minimal implementation** to make tests pass
-5. **Run tests** and verify they pass
+5. **Run tests** with `uv run pytest` and verify they pass
 6. **Refactor** code while keeping tests green
-7. **Check coverage** and add more tests if below 80%
+7. **Check coverage** with `uv run pytest --cov=src` and add more tests if below 80%
 
 ## TDD Cycle
 
