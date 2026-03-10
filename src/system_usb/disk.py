@@ -30,6 +30,7 @@ class DiskInfo:
     size_bytes: int
     is_external: bool
     is_removable: bool
+    content_type: str | None
     content_hint: str
     volumes: tuple[VolumeInfo, ...]
 
@@ -56,8 +57,7 @@ def load_disks(
 def _build_disk_info(entry: dict[str, object]) -> DiskInfo:
     disk_identifier = str(entry["DeviceIdentifier"])
     disk_info = _load_plist(["diskutil", "info", "-plist", disk_identifier])
-    partitions = entry.get("Partitions", [])
-    volumes = tuple(_build_volume_info(partition) for partition in partitions)
+    volumes = tuple(_iter_volume_info(entry.get("Partitions", [])))
     is_external = not bool(disk_info.get("Internal", True))
 
     return DiskInfo(
@@ -67,6 +67,7 @@ def _build_disk_info(entry: dict[str, object]) -> DiskInfo:
         size_bytes=int(disk_info.get("Size", entry.get("Size", 0))),
         is_external=is_external,
         is_removable=bool(disk_info.get("RemovableMedia", False)),
+        content_type=_optional_string(disk_info.get("Content")),
         content_hint="unknown",
         volumes=volumes,
     )
@@ -84,6 +85,27 @@ def _build_volume_info(entry: dict[str, object]) -> VolumeInfo:
         volume_kind=_optional_string(volume_info.get("Content")),
         size_bytes=int(volume_info.get("TotalSize", 0)),
     )
+
+
+def _iter_volume_info(entries: object) -> tuple[VolumeInfo, ...]:
+    volumes: list[VolumeInfo] = []
+    if not isinstance(entries, list):
+        return tuple(volumes)
+
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+
+        apfs_volumes = entry.get("APFSVolumes")
+        if isinstance(apfs_volumes, list) and apfs_volumes:
+            for apfs_volume in apfs_volumes:
+                if isinstance(apfs_volume, dict):
+                    volumes.append(_build_volume_info(apfs_volume))
+            continue
+
+        volumes.append(_build_volume_info(entry))
+
+    return tuple(volumes)
 
 
 def _load_plist(cmd: list[str]) -> dict[str, object]:

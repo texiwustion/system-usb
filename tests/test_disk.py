@@ -32,6 +32,22 @@ def _disk_list_plist() -> bytes:
                     },
                 ],
             },
+            {
+                "DeviceIdentifier": "disk3",
+                "Size": 32_000_000_000,
+                "Partitions": [
+                    {
+                        "DeviceIdentifier": "disk3s1",
+                        "Content": "Apple_APFS",
+                        "APFSVolumes": [
+                            {
+                                "DeviceIdentifier": "disk4s1",
+                                "Name": "Install macOS Sonoma",
+                            }
+                        ],
+                    }
+                ],
+            },
         ]
     }
     return plistlib.dumps(payload)
@@ -55,6 +71,7 @@ def _info_plists() -> dict[str, bytes]:
                 "MediaName": "USB Flash Disk",
                 "DeviceNode": "/dev/disk2",
                 "Size": 16_000_000_000,
+                "Content": "GUID_partition_scheme",
                 "Internal": False,
                 "RemovableMedia": True,
             }
@@ -77,6 +94,35 @@ def _info_plists() -> dict[str, bytes]:
                 "FilesystemName": "MS-DOS FAT32",
                 "Content": "EFI",
                 "TotalSize": 209_700_000,
+            }
+        ),
+        "disk3": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk3",
+                "MediaName": "Portable SSD",
+                "DeviceNode": "/dev/disk3",
+                "Size": 32_000_000_000,
+                "Content": "GUID_partition_scheme",
+                "Internal": False,
+                "RemovableMedia": True,
+            }
+        ),
+        "disk3s1": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk3s1",
+                "VolumeName": "Container",
+                "Content": "Apple_APFS",
+                "TotalSize": 32_000_000_000,
+            }
+        ),
+        "disk4s1": plistlib.dumps(
+            {
+                "DeviceIdentifier": "disk4s1",
+                "VolumeName": "Install macOS Sonoma",
+                "MountPoint": "/Volumes/Install macOS Sonoma",
+                "FilesystemName": "APFS",
+                "Content": "Apple_APFS",
+                "TotalSize": 20_000_000_000,
             }
         ),
     }
@@ -110,6 +156,7 @@ def test_load_disks_defaults_to_external_only(monkeypatch) -> None:
             size_bytes=16_000_000_000,
             is_external=True,
             is_removable=True,
+            content_type="GUID_partition_scheme",
             content_hint="unknown",
             volumes=(
                 VolumeInfo(
@@ -130,6 +177,26 @@ def test_load_disks_defaults_to_external_only(monkeypatch) -> None:
                 ),
             ),
         ),
+        DiskInfo(
+            identifier="disk3",
+            name="Portable SSD",
+            device_node="/dev/disk3",
+            size_bytes=32_000_000_000,
+            is_external=True,
+            is_removable=True,
+            content_type="GUID_partition_scheme",
+            content_hint="unknown",
+            volumes=(
+                VolumeInfo(
+                    identifier="disk4s1",
+                    name="Install macOS Sonoma",
+                    mount_point="/Volumes/Install macOS Sonoma",
+                    file_system="APFS",
+                    volume_kind="Apple_APFS",
+                    size_bytes=20_000_000_000,
+                ),
+            ),
+        ),
     )
 
 
@@ -138,7 +205,7 @@ def test_load_disks_can_include_internal_devices(monkeypatch) -> None:
 
     disks = load_disks(include_all=True)
 
-    assert tuple(disk.identifier for disk in disks) == ("disk0", "disk2")
+    assert tuple(disk.identifier for disk in disks) == ("disk0", "disk2", "disk3")
 
 
 def test_load_disks_can_select_single_disk(monkeypatch) -> None:
