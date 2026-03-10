@@ -112,3 +112,17 @@ def test_inspect_surfaces_unknown_disk_error(monkeypatch) -> None:
 
     assert result.exit_code != 0
     assert "Unknown disk: disk9" in result.output
+
+
+def test_inspect_surfaces_backend_failure(monkeypatch) -> None:
+    runner = CliRunner()
+
+    def _fake_load_disks(*, include_all: bool = False, disk_identifier: str | None = None):
+        raise RuntimeError("diskutil failed")
+
+    monkeypatch.setattr("system_usb.cli.load_disks", _fake_load_disks)
+
+    result = runner.invoke(main, ["inspect"])
+
+    assert result.exit_code != 0
+    assert "diskutil failed" in result.output

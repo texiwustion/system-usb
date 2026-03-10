@@ -25,6 +25,8 @@ def inspect_command(include_all: bool, disk_identifier: str | None, as_json: boo
         disks = load_disks(include_all=include_all, disk_identifier=disk_identifier)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
+    except Exception as exc:
+        raise click.ClickException(str(exc)) from exc
 
     if as_json:
         click.echo(json.dumps([asdict(disk) for disk in disks], indent=2))
