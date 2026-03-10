@@ -4,3 +4,6 @@
 .ruff_cache/
 __pycache__/
 .venv/
+*.egg-info/
+dist/
+build/
