@@ -65,22 +65,24 @@ def classify_disk(disk: DiskInfo) -> str:
     volume_kinds = tuple(_normalized_text(volume.volume_kind) for volume in disk.volumes)
     searchable = names + mounts + file_systems + volume_kinds + (_normalized_text(disk.name),)
 
-    if _contains_any(searchable, ("cccorma_",)):
+    if _contains_prefix(names + mounts, ("cccoma_", "esd-iso", "win10", "win11")):
         return "windows-installer"
-    if _contains_any(searchable, ("cccoma_", "esd-iso", "windows", "win10", "win11")):
+    if any(name.startswith("windows") and "install" in name for name in names + mounts):
         return "windows-installer"
 
-    if _contains_any(searchable, ("ubuntu", "fedora", "debian", "arch", "manjaro", "linux mint")):
-        return "linux-installer"
-    if "iso9660" in file_systems and _contains_any(searchable, ("linux", "boot", "efi")):
-        return "linux-installer"
-
-    if _contains_any(searchable, ("install macos", "os x base system", "installesd")):
-        return "macos-installer"
-    if _contains_any(volume_kinds, ("apple_apfs", "apple_hfs")) and _contains_any(
-        searchable,
-        ("macos", "os x", "install"),
+    if _contains_prefix(
+        names + mounts,
+        ("ubuntu", "fedora", "debian", "arch linux", "manjaro", "linux mint"),
     ):
+        return "linux-installer"
+    if "iso9660" in file_systems and _contains_prefix(names + mounts, ("ubuntu", "fedora", "debian")):
+        return "linux-installer"
+
+    if _contains_prefix(names + mounts, ("install macos",)):
+        return "macos-installer"
+    if any(name in {"os x base system", "installesd"} for name in names):
+        return "macos-installer"
+    if any(name.startswith("install os x") for name in names):
         return "macos-installer"
 
     if disk.volumes:
@@ -174,3 +176,7 @@ def _normalized_text(value: object) -> str:
 
 def _contains_any(values: tuple[str, ...], needles: tuple[str, ...]) -> bool:
     return any(needle in value for value in values for needle in needles)
+
+
+def _contains_prefix(values: tuple[str, ...], prefixes: tuple[str, ...]) -> bool:
+    return any(value.startswith(prefix) for value in values for prefix in prefixes)

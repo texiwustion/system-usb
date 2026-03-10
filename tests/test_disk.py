@@ -330,3 +330,53 @@ def test_classify_disk_returns_unknown_without_useful_metadata() -> None:
     )
 
     assert classify_disk(disk) == "unknown"
+
+
+def test_classify_disk_does_not_treat_archive_name_as_linux_installer() -> None:
+    disk = DiskInfo(
+        identifier="disk9",
+        name="Archive Drive",
+        device_node="/dev/disk9",
+        size_bytes=64_000_000_000,
+        is_external=True,
+        is_removable=True,
+        content_type="GUID_partition_scheme",
+        content_hint="unknown",
+        volumes=(
+            VolumeInfo(
+                identifier="disk9s1",
+                name="Archive",
+                mount_point="/Volumes/Archive",
+                file_system="ExFAT",
+                volume_kind="Microsoft Basic Data",
+                size_bytes=64_000_000_000,
+            ),
+        ),
+    )
+
+    assert classify_disk(disk) == "generic-data"
+
+
+def test_classify_disk_does_not_treat_generic_installers_volume_as_macos() -> None:
+    disk = DiskInfo(
+        identifier="disk10",
+        name="Portable SSD",
+        device_node="/dev/disk10",
+        size_bytes=64_000_000_000,
+        is_external=True,
+        is_removable=True,
+        content_type="GUID_partition_scheme",
+        content_hint="unknown",
+        volumes=(
+            VolumeInfo(
+                identifier="disk10s1",
+                name="Installers",
+                mount_point="/Volumes/Installers",
+                file_system="APFS",
+                volume_kind="Apple_APFS",
+                size_bytes=64_000_000_000,
+            ),
+        ),
+    )
+
+    assert classify_disk(disk) == "generic-data"
