@@ -46,6 +46,8 @@ def load_disks(
 
     if disk_identifier is not None:
         disks = tuple(disk for disk in disks if disk.identifier == disk_identifier)
+        if not disks:
+            raise ValueError(f"Unknown disk: {disk_identifier}")
         return disks
 
     if include_all:
