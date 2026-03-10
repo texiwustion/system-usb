@@ -3,7 +3,7 @@ from __future__ import annotations
 import plistlib
 from subprocess import CompletedProcess
 
-from system_usb.disk import DiskInfo, VolumeInfo, load_disks
+from system_usb.disk import DiskInfo, VolumeInfo, classify_disk, load_disks
 
 
 def _completed(stdout: bytes) -> CompletedProcess[str]:
@@ -157,7 +157,7 @@ def test_load_disks_defaults_to_external_only(monkeypatch) -> None:
             is_external=True,
             is_removable=True,
             content_type="GUID_partition_scheme",
-            content_hint="unknown",
+            content_hint="windows-installer",
             volumes=(
                 VolumeInfo(
                     identifier="disk2s1",
@@ -185,7 +185,7 @@ def test_load_disks_defaults_to_external_only(monkeypatch) -> None:
             is_external=True,
             is_removable=True,
             content_type="GUID_partition_scheme",
-            content_hint="unknown",
+            content_hint="macos-installer",
             volumes=(
                 VolumeInfo(
                     identifier="disk4s1",
@@ -214,3 +214,119 @@ def test_load_disks_can_select_single_disk(monkeypatch) -> None:
     disks = load_disks(disk_identifier="disk2")
 
     assert tuple(disk.identifier for disk in disks) == ("disk2",)
+
+
+def test_classify_disk_detects_windows_installer() -> None:
+    disk = DiskInfo(
+        identifier="disk2",
+        name="USB Flash Disk",
+        device_node="/dev/disk2",
+        size_bytes=16_000_000_000,
+        is_external=True,
+        is_removable=True,
+        content_type="GUID_partition_scheme",
+        content_hint="unknown",
+        volumes=(
+            VolumeInfo(
+                identifier="disk2s1",
+                name="CCCOMA_X64FRE_EN-US_DV9",
+                mount_point="/Volumes/CCCOMA_X64FRE_EN-US_DV9",
+                file_system="MS-DOS FAT32",
+                volume_kind="Microsoft Basic Data",
+                size_bytes=15_000_000_000,
+            ),
+        ),
+    )
+
+    assert classify_disk(disk) == "windows-installer"
+
+
+def test_classify_disk_detects_linux_installer() -> None:
+    disk = DiskInfo(
+        identifier="disk5",
+        name="Linux USB",
+        device_node="/dev/disk5",
+        size_bytes=8_000_000_000,
+        is_external=True,
+        is_removable=True,
+        content_type="GUID_partition_scheme",
+        content_hint="unknown",
+        volumes=(
+            VolumeInfo(
+                identifier="disk5s1",
+                name="Ubuntu 24.04 LTS amd64",
+                mount_point="/Volumes/Ubuntu 24.04 LTS amd64",
+                file_system="ISO9660",
+                volume_kind="Linux",
+                size_bytes=8_000_000_000,
+            ),
+        ),
+    )
+
+    assert classify_disk(disk) == "linux-installer"
+
+
+def test_classify_disk_detects_macos_installer() -> None:
+    disk = DiskInfo(
+        identifier="disk3",
+        name="Portable SSD",
+        device_node="/dev/disk3",
+        size_bytes=32_000_000_000,
+        is_external=True,
+        is_removable=True,
+        content_type="GUID_partition_scheme",
+        content_hint="unknown",
+        volumes=(
+            VolumeInfo(
+                identifier="disk4s1",
+                name="Install macOS Sonoma",
+                mount_point="/Volumes/Install macOS Sonoma",
+                file_system="APFS",
+                volume_kind="Apple_APFS",
+                size_bytes=20_000_000_000,
+            ),
+        ),
+    )
+
+    assert classify_disk(disk) == "macos-installer"
+
+
+def test_classify_disk_falls_back_to_generic_data() -> None:
+    disk = DiskInfo(
+        identifier="disk7",
+        name="Backup Drive",
+        device_node="/dev/disk7",
+        size_bytes=64_000_000_000,
+        is_external=True,
+        is_removable=True,
+        content_type="GUID_partition_scheme",
+        content_hint="unknown",
+        volumes=(
+            VolumeInfo(
+                identifier="disk7s1",
+                name="Backup",
+                mount_point="/Volumes/Backup",
+                file_system="ExFAT",
+                volume_kind="Microsoft Basic Data",
+                size_bytes=64_000_000_000,
+            ),
+        ),
+    )
+
+    assert classify_disk(disk) == "generic-data"
+
+
+def test_classify_disk_returns_unknown_without_useful_metadata() -> None:
+    disk = DiskInfo(
+        identifier="disk8",
+        name="Mystery Disk",
+        device_node="/dev/disk8",
+        size_bytes=0,
+        is_external=True,
+        is_removable=True,
+        content_type=None,
+        content_hint="unknown",
+        volumes=(),
+    )
+
+    assert classify_disk(disk) == "unknown"

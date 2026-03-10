@@ -54,13 +54,48 @@ def load_disks(
     return tuple(disk for disk in disks if disk.is_external)
 
 
+def classify_disk(disk: DiskInfo) -> str:
+    """Classify a disk from read-only metadata."""
+    if not disk.volumes and disk.content_type is None:
+        return "unknown"
+
+    names = tuple(_normalized_text(volume.name) for volume in disk.volumes)
+    mounts = tuple(_normalized_text(volume.mount_point) for volume in disk.volumes)
+    file_systems = tuple(_normalized_text(volume.file_system) for volume in disk.volumes)
+    volume_kinds = tuple(_normalized_text(volume.volume_kind) for volume in disk.volumes)
+    searchable = names + mounts + file_systems + volume_kinds + (_normalized_text(disk.name),)
+
+    if _contains_any(searchable, ("cccorma_",)):
+        return "windows-installer"
+    if _contains_any(searchable, ("cccoma_", "esd-iso", "windows", "win10", "win11")):
+        return "windows-installer"
+
+    if _contains_any(searchable, ("ubuntu", "fedora", "debian", "arch", "manjaro", "linux mint")):
+        return "linux-installer"
+    if "iso9660" in file_systems and _contains_any(searchable, ("linux", "boot", "efi")):
+        return "linux-installer"
+
+    if _contains_any(searchable, ("install macos", "os x base system", "installesd")):
+        return "macos-installer"
+    if _contains_any(volume_kinds, ("apple_apfs", "apple_hfs")) and _contains_any(
+        searchable,
+        ("macos", "os x", "install"),
+    ):
+        return "macos-installer"
+
+    if disk.volumes:
+        return "generic-data"
+
+    return "unknown"
+
+
 def _build_disk_info(entry: dict[str, object]) -> DiskInfo:
     disk_identifier = str(entry["DeviceIdentifier"])
     disk_info = _load_plist(["diskutil", "info", "-plist", disk_identifier])
     volumes = tuple(_iter_volume_info(entry.get("Partitions", [])))
     is_external = not bool(disk_info.get("Internal", True))
 
-    return DiskInfo(
+    disk = DiskInfo(
         identifier=disk_identifier,
         name=str(disk_info.get("MediaName", disk_identifier)),
         device_node=str(disk_info.get("DeviceNode", f"/dev/{disk_identifier}")),
@@ -70,6 +105,18 @@ def _build_disk_info(entry: dict[str, object]) -> DiskInfo:
         content_type=_optional_string(disk_info.get("Content")),
         content_hint="unknown",
         volumes=volumes,
+    )
+
+    return DiskInfo(
+        identifier=disk.identifier,
+        name=disk.name,
+        device_node=disk.device_node,
+        size_bytes=disk.size_bytes,
+        is_external=disk.is_external,
+        is_removable=disk.is_removable,
+        content_type=disk.content_type,
+        content_hint=classify_disk(disk),
+        volumes=disk.volumes,
     )
 
 
@@ -117,3 +164,13 @@ def _optional_string(value: object) -> str | None:
     if value in (None, ""):
         return None
     return str(value)
+
+
+def _normalized_text(value: object) -> str:
+    if value is None:
+        return ""
+    return str(value).strip().lower()
+
+
+def _contains_any(values: tuple[str, ...], needles: tuple[str, ...]) -> bool:
+    return any(needle in value for value in values for needle in needles)
