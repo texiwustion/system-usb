@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from click.testing import CliRunner
 
-from system_usb.disk import DiskInfo, VolumeInfo
 from system_usb.cli import main
+from system_usb.disk import DiskInfo, VolumeInfo
 
 
 def _sample_disks() -> tuple[DiskInfo, ...]:

@@ -7,7 +7,12 @@ from system_usb.disk import DiskInfo, VolumeInfo, classify_disk, load_disks
 
 
 def _completed(stdout: bytes) -> CompletedProcess[str]:
-    return CompletedProcess(args=["diskutil"], returncode=0, stdout=stdout.decode("utf-8"), stderr="")
+    return CompletedProcess(
+        args=["diskutil"],
+        returncode=0,
+        stdout=stdout.decode("utf-8"),
+        stderr="",
+    )
 
 
 def _disk_list_plist() -> bytes:
@@ -131,7 +136,12 @@ def _info_plists() -> dict[str, bytes]:
 def _fake_run_cmd_factory() -> callable:
     info_plists = _info_plists()
 
-    def _fake_run_cmd(cmd: list[str], *, check: bool = True, capture: bool = True) -> CompletedProcess[str]:
+    def _fake_run_cmd(
+        cmd: list[str],
+        *,
+        check: bool = True,
+        capture: bool = True,
+    ) -> CompletedProcess[str]:
         assert check is True
         assert capture is True
         if cmd == ["diskutil", "list", "-plist"]:
