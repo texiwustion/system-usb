@@ -11,10 +11,15 @@ def run_cmd(
     *,
     check: bool = True,
     capture: bool = True,
+    sudo: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run a system command with text output enabled."""
+    full_cmd = list(cmd)
+    if sudo:
+        full_cmd = ["sudo", *full_cmd]
+
     return subprocess.run(
-        list(cmd),
+        full_cmd,
         check=check,
         capture_output=capture,
         text=True,
