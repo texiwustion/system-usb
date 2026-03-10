@@ -1,0 +1,2 @@
+[console_scripts]
+susb = system_usb.cli:main
